@@ -92,21 +92,6 @@ function _render_issue_data(data::AbstractDict)
     h.div()(nodes...)
 end
 
-function _fetch_worktree_diff(worktree_path)
-    isdir(worktree_path) || return "(worktree not found: $worktree_path)"
-    # Resolve the upstream main branch; fall back to literal origin/main when
-    # origin/HEAD isn't set.
-    head_out = read(pipeline(ignorestatus(setenv(`git rev-parse --abbrev-ref origin/HEAD`; dir=worktree_path)); stderr=devnull), String)
-    main_branch = strip(head_out)
-    if isempty(main_branch) || startswith(main_branch, "fatal")
-        main_branch = "origin/main"
-    end
-    base = strip(read(setenv(`git merge-base $main_branch HEAD`; dir=worktree_path), String))
-    diff = read(setenv(`git diff $base`; dir=worktree_path), String)
-    isempty(diff) && return "(no changes vs main)"
-    diff
-end
-
 function _run_mwe_safe(script_path, run_dir)
     isfile(script_path) || return (; exit_code=-1, output="(script not found: $script_path)")
     isdir(run_dir) || return (; exit_code=-1, output="(directory not found: $run_dir)")
@@ -204,24 +189,15 @@ function _is_main_dir(run_dir)
 end
 
 
-# Find the repo root for a worktree (to run the MWE on main)
-function _repo_main_dir(worktree_path)
-    isdir(worktree_path) || return nothing
-    isdir(joinpath(worktree_path, ".git")) || isfile(joinpath(worktree_path, ".git")) || return nothing
-    root = strip(read(setenv(`git rev-parse --git-common-dir`; dir=worktree_path), String))
-    main = dirname(root)
-    isdir(main) ? main : nothing
-end
-
 @dynamicstruct struct AsyncIssueData
     discussion(issue_url) = _fetch_issue_discussion(issue_url)
     diff(worktree_path) = _fetch_worktree_diff(worktree_path)
     mwe(script_path, run_dir) = _run_mwe_safe(script_path, run_dir)
 end
-_async_issues = AsyncIssueData(; cache_type=:parallel)
+_async_issues = AsyncIssueData()
 
-# Discard the in-flight Task and return only the materialized result
-_skip_pending(::Task, _) = nothing
+# Only materialized results belong in the renderers, not pending computations.
+_skip_pending(::Pending, _) = nothing
 _skip_pending(rv, _) = rv
 
 # Read a field from a quick-comment entry (Dict) or fall back for non-Dict entries
@@ -367,14 +343,6 @@ function _parse_pr_val(v)
     v in ("null", "") ? nothing : v
 end
 _yaml_pr(yaml) = _parse_pr_val(get(yaml, "pr", ""))
-
-# Resolve the current branch in a worktree dir, returning "" if not a git dir.
-function _worktree_branch(worktree)
-    isempty(worktree) && return ""
-    isdir(worktree) || return ""
-    ispath(joinpath(worktree, ".git")) || return ""
-    strip(read(setenv(`git rev-parse --abbrev-ref HEAD`; dir=worktree), String))
-end
 
 # Locate `<repo>/proposals/<slug>/proposal.md` across all known repo dirs.
 function find_proposal(slug)
