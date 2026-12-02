@@ -1,0 +1,6 @@
+[deps]
+HTMX = "27f3e1ef-6ef8-44dc-9e9a-2fb23ed44e83"
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[compat]
+julia = "1.10"

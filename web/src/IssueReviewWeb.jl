@@ -702,9 +702,8 @@ include("render_helpers.jl")
             h.script(; src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js")(),
             h.script("""
                 function highlightDiffTables() {
-                    document.querySelectorAll('.diff-table[data-source-id]').forEach(function(table) {
-                        var sourceId = table.dataset.sourceId;
-                        var sourceCode = document.getElementById(sourceId);
+                    document.querySelectorAll('.diff-table').forEach(function(table) {
+                        var sourceCode = table.closest('.diff-file').querySelector('.diff-hidden-source code');
                         if (!sourceCode || sourceCode.dataset.diffApplied) return;
                         // Highlight the full code block as one unit
                         if (!sourceCode.dataset.highlighted) {

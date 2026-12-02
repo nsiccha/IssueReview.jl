@@ -45,6 +45,7 @@ function render_diff_html(diff_text)
     current_code = String[]  # raw code text per row (for highlighting)
     old_ln = 0
     new_ln = 0
+    in_hunk = false
 
     for line in lines
         if startswith(line, "diff --git")
@@ -57,7 +58,9 @@ function render_diff_html(diff_text)
             current_rows = []
             current_code = String[]
             old_ln = 0; new_ln = 0
+            in_hunk = false
         elseif startswith(line, "@@")
+            in_hunk = true
             m = match(r"@@ -(\d+)", line)
             if !isnothing(m)
                 old_ln = parse(Int, m.captures[1]) - 1
@@ -70,12 +73,13 @@ function render_diff_html(diff_text)
                 h.td(class="diff-code")(_html_escape(line)),
             ))
             push!(current_code, "")
-        elseif startswith(line, "---") || startswith(line, "+++") ||
+        elseif !in_hunk && (startswith(line, "---") || startswith(line, "+++") ||
                startswith(line, "index ") || startswith(line, "new file") ||
                startswith(line, "old mode") || startswith(line, "new mode") ||
-               startswith(line, "deleted file")
-            # Skip diff metadata lines
-        elseif startswith(line, "+")
+               startswith(line, "deleted file"))
+            # File headers are metadata only before a hunk. Inside a hunk,
+            # +++ and --- can be the prefix plus real source text.
+        elseif in_hunk && startswith(line, "+")
             new_ln += 1
             text = line[2:end]
             push!(current_rows, h.tr(class="diff-add", data_file=current_file, data_line="$new_ln")(
@@ -85,7 +89,7 @@ function render_diff_html(diff_text)
                 h.td(class="diff-code")(_html_escape(text)),
             ))
             push!(current_code, text)
-        elseif startswith(line, "-")
+        elseif in_hunk && startswith(line, "-")
             old_ln += 1
             text = line[2:end]
             push!(current_rows, h.tr(class="diff-del", data_file=current_file, data_line="$old_ln")(
@@ -95,9 +99,9 @@ function render_diff_html(diff_text)
                 h.td(class="diff-code")(_html_escape(text)),
             ))
             push!(current_code, text)
-        elseif !isempty(current_file)
+        elseif in_hunk && startswith(line, " ")
             old_ln += 1; new_ln += 1
-            text = startswith(line, " ") ? line[2:end] : line
+            text = line[2:end]
             push!(current_rows, h.tr(class="diff-ctx", data_file=current_file, data_line="$new_ln")(
                 h.td(class="diff-ln")("$old_ln"),
                 h.td(class="diff-ln")("$new_ln"),
@@ -105,28 +109,34 @@ function render_diff_html(diff_text)
                 h.td(class="diff-code")(_html_escape(text)),
             ))
             push!(current_code, text)
+        elseif !isempty(current_file) && !isempty(line)
+            # Notes (notably "No newline at end of file" and binary/rename
+            # metadata) are visible but consume neither old nor new lines.
+            push!(current_rows, h.tr(class="diff-hunk", data_file=current_file)(
+                h.td(; class="diff-ln", colspan="2")(""),
+                h.td(; class="diff-sign")(),
+                h.td(class="diff-code")(_html_escape(line)),
+            ))
+            push!(current_code, "")
         end
     end
     !isempty(current_file) && push!(files, (current_file, current_lang, current_rows, current_code))
 
     isempty(files) && return h.p(; class="ir-muted-sm")("(empty diff)")
 
-    file_id = 0
     h.div()(
         [begin
-            file_id += 1
-            id = "diff-file-$file_id"
             # Hidden source block: Prism highlights the full code, then JS distributes to rows
             source_block = lang == "none" ? "" :
                 h.pre(class="diff-hidden-source")(
-                    h.code(; id="$id-source", class="language-$lang")(
+                    h.code(; class="language-$lang")(
                         _html_escape(join(code_lines, '\n'))
                     )
                 )
             h.details(; class="diff-file", open="")(
                 h.summary(class="diff-file-header")(fname),
                 source_block,
-                h.table(; class="diff-table", data_source_id="$id-source")(h.tbody(rows...)),
+                h.table(; class="diff-table")(h.tbody(rows...)),
             )
         end for (fname, lang, rows, code_lines) in files]...
     )
