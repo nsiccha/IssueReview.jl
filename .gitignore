@@ -1,2 +1,6 @@
 # Auto-generated HTMXObjects recording outputs — not committed to main
 docs/src/public/live-*/
+
+# Development environments resolve current dependencies locally.
+/Manifest.toml
+/web/Manifest.toml

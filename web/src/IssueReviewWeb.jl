@@ -2,6 +2,7 @@ module IssueReviewWeb
 
 using HTMXObjects
 using HTMX: Raw
+using HTTP: escapeuri
 using DynamicObjects: Pending
 using IssueReview
 using Markdown
@@ -216,7 +217,7 @@ include("render_helpers.jl")
         data = _issue_discussion(issue_url)
         if isnothing(data)
             h.div(class="issue-discussion")(
-                loading_span("Loading issue discussion...", @query_url(issue_discussion(; url=issue_url))),
+                loading_span("Loading issue discussion...", route_url(__self__, :issue_discussion; url=issue_url)),
             )
         else
             h.div(class="issue-discussion")(_render_issue_data(data))
@@ -227,7 +228,7 @@ include("render_helpers.jl")
         isempty(url) && return h.span()("No issue URL")
         data = _issue_discussion(url)
         if isnothing(data)
-            loading_span("Loading issue discussion...", @query_url(issue_discussion(; url)))
+            loading_span("Loading issue discussion...", route_url(__self__, :issue_discussion; url))
         else
             h.div(class="issue-discussion")(_render_issue_data(data))
         end
@@ -239,13 +240,13 @@ include("render_helpers.jl")
         fetchindex(_skip_pending, _async_issues.discussion, url; force=true)
         # Return loading state — polling will pick up the result
         h.div(class="issue-discussion")(
-            loading_span("Refreshing...", @query_url(issue_discussion(; url))),
+            loading_span("Refreshing...", route_url(__self__, :issue_discussion; url)),
         )
     end
 
     _render_mwe_panel(label, result, script_path, run_dir; slug="") = begin
         out_path = _mwe_output_path(script_path, run_dir)
-        rerun_btn = post_form("/rerun_mwe_single";
+        rerun_btn = post_form(__self__ / "rerun_mwe_single";
             label="↻", btn_class="btn", form_class="ir-form-rerun-mwe",
             hx_target="#proposal-$slug", hx_swap="outerHTML",
             script=script_path, dir=run_dir, slug,
@@ -258,10 +259,10 @@ include("render_helpers.jl")
                     "$label — running...",
                     rerun_btn,
                 ),
-                h.pre(; hx_get=@query_url(mwe_stream(; script=script_path, dir=run_dir, label)),
+                h.pre(; hx_get=route_url(__self__, :mwe_stream; script=script_path, dir=run_dir, label),
                     hx_trigger="every 2s", hx_swap="outerHTML",
                     class="mwe-stream",
-                )(_html_escape(isempty(live_output) ? "Starting..." : live_output)),
+                )(isempty(live_output) ? "Starting..." : live_output),
             )
         else
             d = _mwe_done_label(label, result, out_path)
@@ -269,7 +270,7 @@ include("render_helpers.jl")
                 h.div(; class="mwe-panel-header ir-flex-center $(d.pass ? "mwe-pass" : "mwe-fail")")(
                     d.text, rerun_btn,
                 ),
-                h.pre(_html_escape(result.output)),
+                h.pre(result.output),
             )
         end
     end
@@ -281,16 +282,16 @@ include("render_helpers.jl")
         if isnothing(result)
             # Still running — return current file content with continued polling
             live_output = isfile(out_path) ? read(out_path, String) : "Starting..."
-            h.pre(; hx_get=@query_url(mwe_stream(; script, dir, label)),
+            h.pre(; hx_get=route_url(__self__, :mwe_stream; script, dir, label),
                 hx_trigger="every 2s", hx_swap="outerHTML",
                 hx_on__after_settle="this.scrollTop = this.scrollHeight",
-            )(_html_escape(live_output))
+            )(live_output)
         else
             # Done — return final panel (no more polling)
             d = _mwe_done_label(label, result, out_path)
             h.div(class="mwe-panel")(
                 h.div(class="mwe-panel-header $(d.pass ? "mwe-pass" : "mwe-fail")")(d.text),
-                h.pre(_html_escape(result.output)),
+                h.pre(result.output),
             )
         end
     end
@@ -317,11 +318,11 @@ include("render_helpers.jl")
         h.div(; class="ir-mwe-block")(
             h.div(; class="ir-mwe-title-row")(
                 h.strong(; class="ir-mwe-title")(sname),
-                !show_panels ? post_form("/run_mwe";
+                !show_panels ? post_form(__self__ / "run_mwe";
                     label="Run", btn_class="btn btn-approve", hx_target="#proposal-$slug", hx_swap="outerHTML",
                     script, worktree, slug,
                 ) : "",
-                show_panels ? post_form("/rerun_mwe";
+                show_panels ? post_form(__self__ / "rerun_mwe";
                     label="Rerun", btn_class="btn", hx_target="#proposal-$slug", hx_swap="outerHTML",
                     script, worktree, slug,
                 ) : "",
@@ -331,7 +332,7 @@ include("render_helpers.jl")
                 nlines = length(script_lines)
                 h.div(class="mwe-script-wrap")(
                     h.div(class="mwe-line-nums")(join(1:nlines, "\n")),
-                    h.pre()(h.code(; class="language-julia")(_html_escape(join(script_lines, '\n')))),
+                    h.pre()(h.code(; class="language-julia")(join(script_lines, '\n'))),
                 )
             end,
             show_panels ? h.div(class="mwe-grid ir-mwe-grid-mt")(
@@ -357,7 +358,7 @@ include("render_helpers.jl")
             h.summary("MWE ($(length(scripts)) script$(length(scripts) == 1 ? "" : "s"))"),
             [_render_single_mwe(s, worktree, main_dir; slug) for s in scripts]...,
             # Run all button
-            !any_results && length(scripts) > 1 ? post_form("/run_all_mwe";
+            !any_results && length(scripts) > 1 ? post_form(__self__ / "run_all_mwe";
                 label="Run All", btn_class="btn btn-approve", hx_target="#proposal-$slug", hx_swap="outerHTML",
                 slug, worktree, proposals_path,
             ) : "",
@@ -417,7 +418,7 @@ include("render_helpers.jl")
     _diff_poll_wrapper(path, diff_text) = begin
         new_hash = string(hash(diff_text))
         h.div(; class="diff-poll-wrapper",
-            hx_get=@query_url(worktree_diff(; path, current_hash=new_hash)),
+            hx_get=route_url(__self__, :worktree_diff; path, current_hash=new_hash),
             hx_trigger="every 10s",
             hx_swap="outerHTML",
         )(_diff_details_node(diff_text))
@@ -432,7 +433,7 @@ include("render_helpers.jl")
         end
         if isnothing(diff_text)
             h.div(class="diff-viewer")(
-                loading_span("Loading diff...", @query_url(worktree_diff(; path=worktree))),
+                loading_span("Loading diff...", route_url(__self__, :worktree_diff; path=worktree)),
             )
         else
             _diff_details_node(diff_text; open=should_auto_open(status))
@@ -450,7 +451,7 @@ include("render_helpers.jl")
             # Initial load: use async cache
             diff_text = _worktree_diff(path)
             isnothing(diff_text) ?
-                loading_span("Loading diff...", @query_url(worktree_diff(; path))) :
+                loading_span("Loading diff...", route_url(__self__, :worktree_diff; path)) :
                 _diff_poll_wrapper(path, diff_text)
         end
     end
@@ -459,7 +460,7 @@ include("render_helpers.jl")
         isempty(path) && return h.span()("No path")
         fetchindex(_skip_pending, _async_issues.diff, path; force=true)
         h.div(class="diff-viewer")(
-            loading_span("Refreshing diff...", @query_url(worktree_diff(; path))),
+            loading_span("Refreshing diff...", route_url(__self__, :worktree_diff; path)),
         )
     end
 
@@ -507,7 +508,7 @@ include("render_helpers.jl")
         status = _effective_status(yaml_status, pr)
         issue = get(p.yaml, "issue", "")
         worktree = get(p.yaml, "worktree", "")
-        body_html = Markdown.html(Markdown.parse(p.body))
+        body_html = Markdown.parse(p.body)
         # Derive repo name from path: .../RepoName/proposals/<slug>/proposal.md
         repo_name = basename(dirname(dirname(dirname(p.path))))
 
@@ -533,19 +534,19 @@ include("render_helpers.jl")
             if action == "pr_preview"
                 # Load PR form inline in the card
                 h.button(; class="btn $cls",
-                    hx_get="/pr_form/$slug",
+                    hx_get=route_url(__self__, :pr_form, slug),
                     hx_target="#pr-form-$slug",
                     hx_swap="innerHTML",
                 )(label)
             elseif prompt
                 # "prompt" buttons: hx-include grabs the text input (name=msg) as formdata
-                base_url = "/respond/$slug/$new_status"
+                base_url = __self__ / "respond/$(escapeuri(slug))/$(escapeuri(new_status))"
                 h.button(; class="btn $cls", hx_post=base_url,
                     hx_target="#proposals-list", hx_swap="innerHTML",
                     hx_include="#comment-input-$slug",
                 )(label)
             else
-                base_url = "/respond/$slug/$new_status"
+                base_url = __self__ / "respond/$(escapeuri(slug))/$(escapeuri(new_status))"
                 post_form(base_url;
                     label, btn_class="btn $cls",
                     hx_target="#proposals-list", hx_swap="innerHTML",
@@ -570,7 +571,8 @@ include("render_helpers.jl")
             else
                 ""
             end
-            post_url = isempty(qstatus) ? "/add_comment/$slug" : "/respond/$slug/$qstatus"
+            post_url = isempty(qstatus) ? __self__ / "add_comment/$(escapeuri(slug))" :
+                __self__ / "respond/$(escapeuri(slug))/$(escapeuri(qstatus))"
             post_form(post_url;
                 label=msg, btn_class="btn btn-quick $color_cls",
                 hx_target="#proposals-list", hx_swap="innerHTML",
@@ -583,11 +585,11 @@ include("render_helpers.jl")
                 h.div(class="proposal-header")(
                     h.div(class="proposal-title")(
                         h.span(; class="ir-meta-sm")(repo_name),
-                        h.a(; href="/proposal/$slug")(slug),
+                        h.a(; href=route_url(__self__, :proposal, slug))(slug),
                     ),
                     h.div(; class="ir-row-center")(
                         h.button(; class="btn u-btn-xs",
-                            hx_post="/refresh_card/$slug",
+                            hx_post=__self__ / "refresh_card/$(escapeuri(slug))",
                             hx_target="#proposal-$slug",
                             hx_swap="outerHTML",
                             onclick="event.stopPropagation()",
@@ -608,7 +610,7 @@ include("render_helpers.jl")
                     h.div(class="actions")(
                         h.div(class="actions-row")(
                             action_buttons...,
-                            !isempty(worktree) ? post_form("/push_branch/$slug";
+                            !isempty(worktree) ? post_form(__self__ / "push_branch/$(escapeuri(slug))";
                                 label="Push", btn_class="btn",
                                 hx_target="#proposals-list", hx_swap="innerHTML",
                             ) : "",
@@ -631,7 +633,7 @@ include("render_helpers.jl")
                 # Footer — comment form + PR form + diff spans full width
                 h.div(class="card-footer")(
                     h.div(class="comment-form-sticky")(
-                        post_form("/add_comment/$slug",
+                        post_form(__self__ / "add_comment/$(escapeuri(slug))",
                             h.textarea(; name="msg", id="comment-input-$slug",
                                 placeholder="Add a note... (Ctrl+Enter to send)", rows="3");
                             label="Comment", form_class="comment-form",
@@ -661,10 +663,10 @@ include("render_helpers.jl")
             n = f == "all" ? length(proposals) : count(p -> _proposal_effective_status(p) == f, proposals)
             (n == 0 && f != "all" && f != filter_val) && continue
             push!(filter_links_list, h.a(;
-                href=@query_url(index(; filter=f)),
-                hx_get=@query_url(index(; filter=f)),
+                href=route_url(__self__, :index; filter=f),
+                hx_get=route_url(__self__, :index; filter=f),
                 hx_target="#proposals-list", hx_swap="innerHTML",
-                hx_push_url=@query_url(index(; filter=f)),
+                hx_push_url=route_url(__self__, :index; filter=f),
                 class=(f == filter_val ? "active" : ""),
             )("$f ($n)"))
         end
@@ -677,13 +679,13 @@ include("render_helpers.jl")
         )
     end
 
-    page(content_node) = htmx(
+    __page__(content_node) = htmx(
         h.head(
             h.title("Issue Review"),
             h.meta(; charset="utf-8"),
             h.meta(; name="viewport", content="width=device-width, initial-scale=1"),
             h.style(Raw(css)),
-            h.link(; rel="stylesheet", href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism.min.css"),
+            h.link(; rel="stylesheet", href="https://cdn.jsdelivr.net/npm/prismjs@1.30.0/themes/prism.min.css"),
             h.style(Raw("""
                 .diff-table .token.comment { color: #6a737d; }
                 .diff-table .token.string { color: #032f62; }
@@ -696,12 +698,12 @@ include("render_helpers.jl")
         ),
         h.body(
             h.div(class="container")(content_node),
-            h.script(; src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/prism.min.js")(),
-            h.script(; src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-julia.min.js")(),
-            h.script(; src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-toml.min.js")(),
-            h.script(; src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js")(),
-            h.script(; src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-yaml.min.js")(),
-            h.script(; src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js")(),
+            h.script(; src="https://cdn.jsdelivr.net/npm/prismjs@1.30.0/prism.min.js")(),
+            h.script(; src="https://cdn.jsdelivr.net/npm/prismjs@1.30.0/components/prism-julia.min.js")(),
+            h.script(; src="https://cdn.jsdelivr.net/npm/prismjs@1.30.0/components/prism-toml.min.js")(),
+            h.script(; src="https://cdn.jsdelivr.net/npm/prismjs@1.30.0/components/prism-bash.min.js")(),
+            h.script(; src="https://cdn.jsdelivr.net/npm/prismjs@1.30.0/components/prism-yaml.min.js")(),
+            h.script(; src="https://cdn.jsdelivr.net/npm/prismjs@1.30.0/components/prism-json.min.js")(),
             h.script(Raw("""
                 function highlightDiffTables() {
                     document.querySelectorAll('.diff-table').forEach(function(table) {
@@ -791,7 +793,8 @@ include("render_helpers.jl")
                 });
             """)),
         );
-        htmx_version="2.0.8", hyperscript_version=nothing, pico_version=nothing,
+        htmx_version="2.0.11", katex_version="0.19.1", prism_version=nothing,
+        hyperscript_version=nothing, pico_version=nothing,
     )
 
     _agent_instructions_md = begin
@@ -814,9 +817,9 @@ include("render_helpers.jl")
         md = _agent_instructions_md
         h.div(class="container")(
             h.div(class="nav-links")(
-                h.a(; href="/")("← Back to reviews"),
+                h.a(; href=route_url(__self__, :index))("← Back to reviews"),
             ),
-            h.div(class="proposal-body")(Markdown.html(Markdown.parse(md))),
+            h.div(class="proposal-body")(Markdown.parse(md)),
         )
     end
 
@@ -833,7 +836,7 @@ include("render_helpers.jl")
         content = h.div()(
             h.h1("Issue Review ", h.small("proposals → review → PR")),
             h.div(class="nav-links")(
-                h.a(; href="/")("← All proposals"),
+                h.a(; href=route_url(__self__, :index))("← All proposals"),
             ),
             h.div(; id="proposals-list", hx_include="#current-filter")(
                 h.input(; type="hidden", id="current-filter", name="_filter", value="all"),
@@ -848,9 +851,9 @@ include("render_helpers.jl")
         content = h.div()(
             h.h1("Issue Review ", h.small("proposals → review → PR")),
             h.div(class="nav-links")(
-                h.a(; href="/config", hx_get="/config", hx_target="#proposals-list",
-                    hx_push_url="/config")("Configure responses"),
-                h.a(; href="/instructions")("Agent instructions"),
+                h.a(; href=route_url(__self__, :config), hx_get=route_url(__self__, :config), hx_target="#proposals-list",
+                    hx_push_url=route_url(__self__, :config))("Configure responses"),
+                h.a(; href=route_url(__self__, :instructions))("Agent instructions"),
             ),
             !isempty(md) ? h.details(class="agent-instructions")(
                 h.summary(h.strong("Agent workflow"), " ", h.span(; class="ir-agent-hint")("(click to expand)")),
@@ -861,24 +864,24 @@ include("render_helpers.jl")
                         h.button(; class="btn u-btn-sm",
                             onclick="var md=document.getElementById('instructions-content').querySelector('.instructions-md'); navigator.clipboard.writeText(md.textContent).then(function(){this.textContent='Copied!';setTimeout(function(){this.textContent='Copy markdown'}.bind(this),1500)}.bind(this))")("Copy markdown"),
                     ),
-                    h.pre(; class="instructions-md ir-instructions-md")(_html_escape(md)),
-                    h.div(; class="instructions-html proposal-body u-hidden")(Markdown.html(Markdown.parse(md))),
+                    h.pre(; class="instructions-md ir-instructions-md")(md),
+                    h.div(; class="instructions-html proposal-body u-hidden")(Markdown.parse(md)),
                 ),
             ) : "",
             h.div(; id="proposals-list", hx_include="#current-filter")(_render_list(filter)...),
             # Poll for file changes; show banner when updates available
             h.div(; id="poll-sentinel",
-                hx_get=@query_url(proposals_hash(; current_hash=_proposals_hash)),
+                hx_get=route_url(__self__, :proposals_hash; current_hash=_proposals_hash),
                 hx_trigger="every 5s",
                 hx_swap="outerHTML",
                 data_hash=_proposals_hash,
                 class="u-hidden",
             )(),
         )
-        if is_htmx(req)
+        if is_htmx(__req__)
             h.div(; id="proposals-list")(_render_list(filter)...)
         else
-            page[content]
+            content
         end
     end
 
@@ -894,20 +897,20 @@ include("render_helpers.jl")
         if changed
             # Show update banner — clicking it refreshes the list
             h.div(; id="poll-sentinel",
-                hx_get=@query_url(proposals_hash(; current_hash=new_hash)),
+                hx_get=route_url(__self__, :proposals_hash; current_hash=new_hash),
                 hx_trigger="every 5s",
                 hx_swap="outerHTML", data_hash=new_hash,
             )(
                 h.div(; id="update-banner",
                     class="ir-shortcut-bar",
-                    hx_get=@query_url(index(; filter="all")),
+                    hx_get=route_url(__self__, :index; filter="all"),
                     hx_target="#proposals-list", hx_swap="innerHTML",
                     onclick="this.parentElement.classList.add('u-hidden')",
                 )("Proposals updated — click to refresh"),
             )
         else
             h.div(; id="poll-sentinel",
-                hx_get=@query_url(proposals_hash(; current_hash=new_hash)),
+                hx_get=route_url(__self__, :proposals_hash; current_hash=new_hash),
                 hx_trigger="every 5s",
                 hx_swap="outerHTML",
                 data_hash=new_hash,
@@ -924,7 +927,7 @@ include("render_helpers.jl")
         content = h.div(class="config-section")(
             h.h3("Response Buttons & Quick Comments"),
             h.div(class="nav-links")(
-                h.a(; href="/", hx_get="/", hx_target="body", hx_push_url="/")("← Back to reviews"),
+                h.a(; href=route_url(__self__, :index), hx_get=route_url(__self__, :index), hx_target="body", hx_push_url=route_url(__self__, :index))("← Back to reviews"),
             ),
             h.p(; class="ir-config-help")(
                 "Edit the JSON below. Each response has: ",
@@ -932,13 +935,13 @@ include("render_helpers.jl")
                 h.code("comment"), " (written to YAML), ", h.code("style"), " (approve/reject/changes/skip), ",
                 h.code("confirm"), " (ask before acting), ", h.code("prompt"), " (use the text input as comment).",
             ),
-            h.form(; hx_post="/save_config", hx_target="body", hx_swap="innerHTML")(
+            h.form(; hx_post=__self__ / "save_config", hx_target="body", hx_swap="innerHTML")(
                 h.textarea(; name="config_json", rows="25")(cfg_json),
                 h.br(),
                 h.button(; class="btn btn-approve", type="submit")("Save"),
                 " ",
                 h.button(; class="btn",
-                    hx_post="/config_reset", hx_target="body", hx_swap="innerHTML",
+                    hx_post=__self__ / "config_reset", hx_target="body", hx_swap="innerHTML",
                     hx_confirm="Reset to defaults?",
                 )("Reset to defaults"),
             ),
@@ -952,13 +955,13 @@ include("render_helpers.jl")
         end
         cfg = JSON.parse(config_json)
         _save_config(cfg)
-        hx_response(""; redirect="/config")
+        hx_response(""; redirect=route_url(__self__, :config))
     end
 
     @post config_reset() = begin
         cfg = Dict("responses" => _default_responses(), "quick_comments" => _default_quick_comments())
         _save_config(cfg)
-        hx_response(""; redirect="/config")
+        hx_response(""; redirect=route_url(__self__, :config))
     end
 
     # --- Action endpoints ---
@@ -1087,7 +1090,7 @@ include("render_helpers.jl")
             ),
             is_update ? h.p(; class="ir-pr-form-existing")(h.a(; href=existing_pr, target="_blank")(existing_pr)) : "",
             !isempty(repo_slug) ? h.p(; class="ir-pr-form-meta")("Repo: ", h.code(repo_slug), !isempty(branch) ? h.span()(" | Branch: ", h.code(branch)) : "") : "",
-            h.form(; hx_post="/create_pr/$slug", hx_target="#pr-form-$slug", hx_swap="innerHTML")(
+            h.form(; hx_post=__self__ / "create_pr/$(escapeuri(slug))", hx_target="#pr-form-$slug", hx_swap="innerHTML")(
                 h.label(; class="ir-pr-form-label")("Title"),
                 h.input(; type="text", name="pr_title", value=pr_title, class="ir-pr-form-input"),
                 h.label(; class="ir-pr-form-label")("Your comment ", h.small(; class="ir-pr-form-hint")("(top of PR body)")),
@@ -1095,7 +1098,7 @@ include("render_helpers.jl")
                     placeholder="Optional: add context, notes for reviewers...")("I'll check the changes before marking it as ready for review."),
                 h.div(; class="ir-pr-form-mb")(
                     h.label(; class="ir-pr-form-label")("Auto-generated content ", h.small(; class="ir-pr-form-hint")("(will appear below divider on GitHub)")),
-                    h.pre(; class="ir-pr-preview-pre")(_html_escape(claude_body)),
+                    h.pre(; class="ir-pr-preview-pre")(claude_body),
                 ),
                 h.textarea(; name="claude_body", class="u-hidden")(claude_body),
                 h.input(; type="hidden", name="repo_slug", value=repo_slug),
