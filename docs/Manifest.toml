@@ -2,7 +2,7 @@
 
 julia_version = "1.10.12"
 manifest_format = "2.0"
-project_hash = "3db6258724f79c3c38c0d9caef225479b67a316e"
+project_hash = "30cb946ba208a2768961a0c1c2910c6b2dc5fb39"
 
 [[deps.ANSIColoredPrinters]]
 git-tree-sha1 = "574baf8110975760d391c710b6341da1afa48d8c"
@@ -53,11 +53,11 @@ version = "1.20.0"
 
 [[deps.DocumenterVitepress]]
 deps = ["ANSIColoredPrinters", "Base64", "DocInventories", "DocStringExtensions", "Documenter", "IOCapture", "JSON", "Markdown", "NodeJS", "REPL", "TOML"]
-git-tree-sha1 = "5c4ff9e835be31eef4caca0ef08ea6e31e9906a1"
-repo-rev = "5ca8e3725da50b69eb0059909eedc531e2d53404"
+git-tree-sha1 = "c4ae369bd227e0fed0e9febbb7b13cd27c53ba66"
+repo-rev = "35f9df9da53662dfc20d7ee2f7dcc0d243e60073"
 repo-url = "https://github.com/nsiccha/DocumenterVitepress.jl.git"
 uuid = "4710194d-e776-4893-9690-8d956a29c365"
-version = "0.3.13"
+version = "0.3.14"
 
     [deps.DocumenterVitepress.extensions]
     DocumenterVitepressDocumenterCitationsExt = "DocumenterCitations"
