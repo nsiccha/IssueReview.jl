@@ -22,19 +22,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 'lts/*'
-          cache: npm
-          cache-dependency-path: docs/package-lock.json
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1'
       - uses: julia-actions/cache@v3
-      - name: Install documentation frontend
-        run: npm ci --prefix docs
       - name: Install dependencies
-        run: julia --project=docs -e 'using Pkg; Pkg.develop(PackageSpec(path=pwd())); Pkg.instantiate()'
+        run: julia --project=docs -e 'using Pkg; Pkg.instantiate()'
+      - name: Install documentation frontend with the bundled runtime
+        run: |
+          julia --project=docs -e 'using DocumenterVitepress; cd("docs") do; run(`$(DocumenterVitepress.npm_cmd()) ci --engine-strict --strict-peer-deps`); end'
       - name: Build and deploy
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

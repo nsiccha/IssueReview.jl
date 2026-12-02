@@ -3,8 +3,7 @@
 <script setup lang="ts">
 import { ref, onMounted, computed} from 'vue'
 import { useData } from 'vitepress'
-import VPNavBarMenuGroup from 'vitepress/dist/client/theme-default/components/VPNavBarMenuGroup.vue'
-import VPNavScreenMenuGroup from 'vitepress/dist/client/theme-default/components/VPNavScreenMenuGroup.vue'
+import VPNavMenuGroup from 'vitepress/dist/client/theme-default/components/VPNavMenuGroup.vue'
 
 declare global {
   interface Window {
@@ -26,7 +25,7 @@ function absoluteUrl(relative) {
   return siteOrigin + withRoot; // don't call `joinPath` on https:// part to not remove double slashes there
 }
 
-const props = defineProps<{ screenMenu?: boolean }>();
+const props = defineProps<{ screenMenu?: boolean, menu?: boolean }>();
 const versions = ref<Array<{ text: string, link: string, class?: string }>>([]);
 const currentVersion = ref('Versions');
 const isClient = ref(false);
@@ -101,15 +100,11 @@ onMounted(() => {
 
 <template>
   <template v-if="isClient">
-    <VPNavBarMenuGroup
-      v-if="!screenMenu && versions.length > 0"
+    <VPNavMenuGroup
+      v-if="versions.length > 0"
       :item="{ text: currentVersion, items: versionItems }"
-      class="VPVersionPicker"
-    />
-    <VPNavScreenMenuGroup
-      v-else-if="screenMenu && versions.length > 0"
-      :text="currentVersion"
-      :items="versionItems"
+      :screen="screenMenu"
+      :menu="menu"
       class="VPVersionPicker"
     />
   </template>
