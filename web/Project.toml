@@ -16,5 +16,6 @@ Treebars = "e1e568c4-3a56-40a4-95fa-9b9c6c16fccb"
 YAML = "ddb6d928-2868-570f-bddf-ab3f9cf99eb6"
 
 [compat]
+DynamicObjects = "0.5"
 HTMX = "1"
 julia = "1.10"

@@ -194,10 +194,10 @@ end
     diff(worktree_path) = _fetch_worktree_diff(worktree_path)
     mwe(script_path, run_dir) = _run_mwe_safe(script_path, run_dir)
 end
-_async_issues = AsyncIssueData(; cache_type=:parallel)
+_async_issues = AsyncIssueData()
 
-# Discard the in-flight Task and return only the materialized result
-_skip_pending(::Task, _) = nothing
+# Only materialized results belong in the renderers, not pending computations.
+_skip_pending(::Pending, _) = nothing
 _skip_pending(rv, _) = rv
 
 # Read a field from a quick-comment entry (Dict) or fall back for non-Dict entries
