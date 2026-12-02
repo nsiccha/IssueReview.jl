@@ -12,6 +12,7 @@ proposals_dir() = IssueReview.proposals_dir()
 config_dir() = IssueReview.issues_root()
 repo_dirs() = IssueReview.repo_dirs()
 
+include("git_helpers.jl")
 include("data_helpers.jl")
 include("render_helpers.jl")
 
