@@ -70,7 +70,7 @@ function render_diff_html(diff_text)
             push!(current_rows, h.tr(class="diff-hunk", data_file=current_file)(
                 h.td(; class="diff-ln", colspan="2")("..."),
                 h.td(; class="diff-sign")(),
-                h.td(class="diff-code")(_html_escape(line)),
+                h.td(class="diff-code")(line),
             ))
             push!(current_code, "")
         elseif !in_hunk && (startswith(line, "---") || startswith(line, "+++") ||
@@ -86,7 +86,7 @@ function render_diff_html(diff_text)
                 h.td(class="diff-ln")(""),
                 h.td(class="diff-ln")("$new_ln"),
                 h.td(class="diff-sign")("+"),
-                h.td(class="diff-code")(_html_escape(text)),
+                h.td(class="diff-code")(text),
             ))
             push!(current_code, text)
         elseif in_hunk && startswith(line, "-")
@@ -96,7 +96,7 @@ function render_diff_html(diff_text)
                 h.td(class="diff-ln")("$old_ln"),
                 h.td(class="diff-ln")(""),
                 h.td(class="diff-sign")("-"),
-                h.td(class="diff-code")(_html_escape(text)),
+                h.td(class="diff-code")(text),
             ))
             push!(current_code, text)
         elseif in_hunk && startswith(line, " ")
@@ -106,7 +106,7 @@ function render_diff_html(diff_text)
                 h.td(class="diff-ln")("$old_ln"),
                 h.td(class="diff-ln")("$new_ln"),
                 h.td(class="diff-sign")(),
-                h.td(class="diff-code")(_html_escape(text)),
+                h.td(class="diff-code")(text),
             ))
             push!(current_code, text)
         elseif !isempty(current_file) && !isempty(line)
@@ -115,7 +115,7 @@ function render_diff_html(diff_text)
             push!(current_rows, h.tr(class="diff-hunk", data_file=current_file)(
                 h.td(; class="diff-ln", colspan="2")(""),
                 h.td(; class="diff-sign")(),
-                h.td(class="diff-code")(_html_escape(line)),
+                h.td(class="diff-code")(line),
             ))
             push!(current_code, "")
         end
@@ -130,7 +130,7 @@ function render_diff_html(diff_text)
             source_block = lang == "none" ? "" :
                 h.pre(class="diff-hidden-source")(
                     h.code(; class="language-$lang")(
-                        _html_escape(join(code_lines, '\n'))
+                        join(code_lines, '\n')
                     )
                 )
             h.details(; class="diff-file", open="")(

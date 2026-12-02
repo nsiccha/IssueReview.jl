@@ -1,6 +1,7 @@
 module IssueReviewWeb
 
 using HTMXObjects
+using HTMX: Raw
 using IssueReview
 using Markdown
 using Dates
@@ -680,9 +681,9 @@ include("render_helpers.jl")
             h.title("Issue Review"),
             h.meta(; charset="utf-8"),
             h.meta(; name="viewport", content="width=device-width, initial-scale=1"),
-            h.style(css),
+            h.style(Raw(css)),
             h.link(; rel="stylesheet", href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism.min.css"),
-            h.style("""
+            h.style(Raw("""
                 .diff-table .token.comment { color: #6a737d; }
                 .diff-table .token.string { color: #032f62; }
                 .diff-table .token.keyword { color: #d73a49; }
@@ -690,7 +691,7 @@ include("render_helpers.jl")
                 .diff-table .token.number { color: #005cc5; }
                 .diff-table .token.operator { color: #d73a49; }
                 .diff-table .token.punctuation { color: #24292e; }
-            """),
+            """)),
         ),
         h.body(
             h.div(class="container")(content_node),
@@ -700,7 +701,7 @@ include("render_helpers.jl")
             h.script(; src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js")(),
             h.script(; src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-yaml.min.js")(),
             h.script(; src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js")(),
-            h.script("""
+            h.script(Raw("""
                 function highlightDiffTables() {
                     document.querySelectorAll('.diff-table').forEach(function(table) {
                         var sourceCode = table.closest('.diff-file').querySelector('.diff-hidden-source code');
@@ -787,7 +788,7 @@ include("render_helpers.jl")
                     ta.focus();
                     ta.selectionStart = ta.selectionEnd = (before + prefix + ref).length;
                 });
-            """),
+            """)),
         );
         htmx_version="2.0.8", hyperscript_version=nothing, pico_version=nothing,
     )
