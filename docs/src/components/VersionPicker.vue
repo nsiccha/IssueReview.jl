@@ -32,7 +32,9 @@ const isClient = ref(false);
 const { site } = useData();
 
 const isLocalBuild = () => {
-  return typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+  // siteinfo.js describes the build; the serving hostname does not. A deployed
+  // site can be previewed on localhost, and a local build can be served on a LAN.
+  return typeof window !== 'undefined' && window.DOCUMENTER_CURRENT_VERSION === '';
 };
 
 const waitForScriptsToLoad = () => {
@@ -59,7 +61,7 @@ const loadVersions = async () => {
 
   try {
     if (isLocalBuild()) {
-      versions.value = [{ text: 'dev', link: '/' }];
+      versions.value = [{ text: 'dev', link: site.value.base }];
       currentVersion.value = 'dev';
     } else {
       const scriptsLoaded = await waitForScriptsToLoad();
