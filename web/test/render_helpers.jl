@@ -1,8 +1,26 @@
 using Test
 using HTMX: h
+using Markdown
 include(joinpath(@__DIR__, "..", "src", "render_helpers.jl"))
 
 html(node) = sprint(show, MIME"text/html"(), node)
+
+@testset "Structured Markdown and comment links" begin
+    body = html(h.div(Markdown.parse("**bold** and `<script>&value</script>`")))
+    @test occursin("<strong>bold</strong>", body)
+    @test occursin("&lt;script&gt;&amp;value&lt;/script&gt;", body)
+    @test !occursin("&lt;strong&gt;", body)
+
+    text = "Grüße <script> https://example.org/a?x=1&y=2. Ende"
+    linked = html(_linkify(text))
+    @test occursin("Grüße &lt;script&gt;", linked)
+    @test occursin("href=\"https://example.org/a?x=1&amp;y=2\"", linked)
+    @test occursin("https://example.org/a?x=1&amp;y=2</a>. Ende", linked)
+    @test !occursin("&amp;amp;", linked)
+    @test occursin("https://example.org</a>", html(_linkify("https://example.org")))
+    @test occursin("plain &amp; text", html(_linkify("plain & text")))
+    @test html(_linkify("")) == "<span></span>"
+end
 
 @testset "Diff content and line references" begin
     diff = """

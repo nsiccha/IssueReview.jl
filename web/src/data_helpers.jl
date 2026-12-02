@@ -23,7 +23,7 @@ function _format_gh_time(s)
 end
 
 # Handle legacy cached string format
-_render_issue_data(data::AbstractString) = h.div(class="markdown-body")(Markdown.html(Markdown.parse(data)))
+_render_issue_data(data::AbstractString) = h.div(class="markdown-body")(Markdown.parse(data))
 _render_issue_data(data) = h.p(; class="u-text-muted")(string(data))
 _gh_login(entry) = get(get(entry, "author", Dict()), "login", "unknown")
 
@@ -32,7 +32,7 @@ _gh_login(entry) = get(get(entry, "author", Dict()), "login", "unknown")
 function _disc_comment_node(author, header_extra, body)
     h.div(class="disc-comment")(
         h.div(class="disc-comment-header")(h.strong(author), header_extra),
-        isempty(body) ? "" : h.div(class="disc-comment-body markdown-body")(Markdown.html(Markdown.parse(body))),
+        isempty(body) ? "" : h.div(class="disc-comment-body markdown-body")(Markdown.parse(body)),
     )
 end
 

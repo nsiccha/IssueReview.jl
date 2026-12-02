@@ -1,7 +1,8 @@
 [deps]
 HTMX = "27f3e1ef-6ef8-44dc-9e9a-2fb23ed44e83"
+Markdown = "d6f4376e-aef5-505a-96c1-9c027394607a"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [compat]
-HTMX = "1"
+HTMX = "1.4.4"
 julia = "1.10"
