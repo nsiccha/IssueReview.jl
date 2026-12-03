@@ -14,3 +14,7 @@ end
 module DiscussionHelperTests
 include("discussion_helpers.jl")
 end
+
+module MWEPathTests
+include("mwe_paths.jl")
+end

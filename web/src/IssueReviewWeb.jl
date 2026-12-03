@@ -17,6 +17,7 @@ repo_dirs() = IssueReview.repo_dirs()
 include("git_helpers.jl")
 include("proposal_helpers.jl")
 include("discussion_helpers.jl")
+include("mwe_paths.jl")
 include("data_helpers.jl")
 include("render_helpers.jl")
 

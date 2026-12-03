@@ -101,18 +101,6 @@ function _run_mwe_safe(script_path, run_dir)
     end
 end
 
-function _mwe_output_path(script_path, run_dir)
-    slug = replace(basename(script_path), ".jl" => "")
-    label = _is_main_dir(run_dir) ? "main" : "worktree"
-    joinpath(dirname(script_path), "$slug.$label.out")
-end
-
-function _is_main_dir(run_dir)
-    # Heuristic: worktrees are under issues/worktrees/, main repos are not
-    !contains(run_dir, "worktree")
-end
-
-
 @dynamicstruct struct AsyncIssueData
     discussion(issue_url) = _fetch_issue_discussion(issue_url)
     diff(worktree_path) = _fetch_worktree_diff(worktree_path)
