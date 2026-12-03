@@ -6,3 +6,11 @@ end
 module RenderHelperTests
 include("render_helpers.jl")
 end
+
+module ProposalHelperTests
+include("proposal_helpers.jl")
+end
+
+module DiscussionHelperTests
+include("discussion_helpers.jl")
+end

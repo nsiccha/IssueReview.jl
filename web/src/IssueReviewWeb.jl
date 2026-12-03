@@ -15,6 +15,8 @@ config_dir() = IssueReview.issues_root()
 repo_dirs() = IssueReview.repo_dirs()
 
 include("git_helpers.jl")
+include("proposal_helpers.jl")
+include("discussion_helpers.jl")
 include("data_helpers.jl")
 include("render_helpers.jl")
 
@@ -980,8 +982,7 @@ include("render_helpers.jl")
     _do_respond(slug, new_status, msg, _filter) = begin
         path = find_proposal(slug)
         isnothing(path) && return not_found_node(slug)
-        update_yaml!(path, "status", new_status)
-        !isempty(msg) && add_comment!(path, msg)
+        respond_proposal!(path, new_status, msg)
         _render_list(_filter)
     end
 
@@ -1047,20 +1048,6 @@ include("render_helpers.jl")
         push!(lines, "")
 
         join(lines, "\n")
-    end
-
-    _generate_pr_title(p) = begin
-        slug = basename(dirname(p.path))
-        issue_num = match(r"^(\d+)", slug)
-        # Prefer title from YAML front matter
-        title = _parse_pr_val(get(p.yaml, "title", nothing))
-        if isnothing(title)
-            # Fallback: humanize slug
-            name_part = isnothing(issue_num) ? slug : replace(slug, r"^\d+-?" => "")
-            title = replace(name_part, "-" => " ", "_" => " ")
-            title = uppercase(title[1]) * title[2:end]
-        end
-        isnothing(issue_num) ? title : "Fix #$(issue_num.captures[1]): $title"
     end
 
     @get pr_form(slug) = begin
