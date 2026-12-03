@@ -9,12 +9,16 @@ function status_badge(status)
     h.span(; class="u-badge ir-status-$status")(status)
 end
 
-function _html_escape(s)
-    replace(s, "&" => "&amp;", "<" => "&lt;", ">" => "&gt;")
-end
-
 function _linkify(s)
-    replace(_html_escape(s), r"https?://[^\s<>\"')]*[^\s<>\"').,:;!?]" => m -> "<a href=\"$m\" target=\"_blank\">$m</a>")
+    parts = Any[]
+    cursor = firstindex(s)
+    for m in eachmatch(r"https?://[^\s<>\"')]*[^\s<>\"').,:;!?]", s)
+        push!(parts, SubString(s, cursor, prevind(s, m.offset)))
+        push!(parts, h.a(; href=m.match, target="_blank", rel="noopener noreferrer")(m.match))
+        cursor = nextind(s, m.offset, length(m.match))
+    end
+    push!(parts, SubString(s, cursor))
+    h.span(parts...)
 end
 
 function _prism_lang(filename)

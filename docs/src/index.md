@@ -3,13 +3,26 @@
 Local web tooling that drives Niko's GitHub-issue review pipeline. The
 library proper is a tiny pair of path helpers; almost everything lives in
 the [`IssueReviewWeb`](https://github.com/nsiccha/IssueReview.jl/tree/dev/web)
-HTMXObjects app, which reads `~/github/issues/<Repo>/proposals/*.md`,
+HTMXObjects app, which reads `~/github/issues/<Repo>/proposals/<slug>/proposal.md`,
 renders the proposal + MWE + diff for each issue, and orchestrates draft-PR
 creation against repos such as `AdvancedHMC.jl` and `Mooncake.jl`.
 
 See [`issue-review-workflow.md`](https://github.com/nsiccha/Claude/blob/main/issue-review-workflow.md)
 in the Claude knowledge base for the directory layout, status lifecycle, and
 the per-proposal conventions the web app expects.
+
+## Reviewing proposals
+
+Proposal links distinguish the repository as well as the proposal's slug.
+Older slug-only links still work when exactly one repository has that slug.
+
+Opening a proposal displays saved MWE output without running its scripts.
+Use **Run** for the selected main or worktree target, or **Run all** for all
+available targets. A second click while a run is active follows that run.
+Runs execute one at a time because they may share setup files and environments.
+
+**Push** and draft-PR creation publish the existing committed branch. Committed
+MWE scripts stay on that branch, and staged edits stay in the local index.
 
 ## Library API
 

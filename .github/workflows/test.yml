@@ -1,0 +1,34 @@
+name: Web regression tests
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+      - name: Set up focused helper tests
+        run: |
+          git clone --depth 1 --branch dev https://github.com/nsiccha/HTMX.jl.git "$RUNNER_TEMP/HTMX.jl"
+          julia --project=web/test -e 'using Pkg; Pkg.develop([PackageSpec(path=pwd()), PackageSpec(path=joinpath(ENV["RUNNER_TEMP"], "HTMX.jl"))]); Pkg.instantiate()'
+      - name: Run Git and rendering regressions
+        run: julia --project=web/test web/test/runtests.jl
+      - name: Instantiate the committed application environment
+        run: julia --project=web/app -e 'using Pkg; Pkg.instantiate()'
+      - name: Run asynchronous and mounted-route regressions
+        run: julia --project=web/app web/test/app_runtests.jl

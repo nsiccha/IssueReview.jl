@@ -16,27 +16,32 @@ function _fetch_issue_discussion(url)
     data
 end
 
-function _run_mwe_safe(script_path, run_dir)
+function _run_mwe_safe(script_path, run_dir, label)
     isfile(script_path) || return (; exit_code=-1, output="(script not found: $script_path)")
     isdir(run_dir) || return (; exit_code=-1, output="(directory not found: $run_dir)")
 
     mwe_dir = dirname(script_path)
     setup_sh = joinpath(mwe_dir, "setup.sh")
     project_toml = joinpath(mwe_dir, "Project.toml")
-    label = _is_main_dir(run_dir) ? "main" : "worktree"
+    for input in (setup_sh, project_toml)
+        ispath(input) && !_mwe_inside(mwe_dir, input) && throw(ArgumentError("MWE setup input is outside its directory"))
+    end
     # Use proposal's Project.toml if it exists, with a separate env per label
     # to avoid main/worktree sharing a Manifest.toml
     if isfile(project_toml)
         project_dir = joinpath(mwe_dir, ".env-$label")
         mkpath(project_dir)
+        _mwe_inside(mwe_dir, project_dir) || throw(ArgumentError("MWE environment is outside its directory"))
+        islink(joinpath(project_dir, "Project.toml")) && throw(ArgumentError("MWE environment Project is a symlink"))
         cp(project_toml, joinpath(project_dir, "Project.toml"); force=true)
     else
         project_dir = run_dir
     end
 
     # Stream output directly to the stable .out file so the UI can poll it live
-    out_path = _mwe_output_path(script_path, run_dir)
+    out_path = _mwe_output_path(script_path, run_dir, label)
     mkpath(dirname(out_path))
+    islink(out_path) && throw(ArgumentError("MWE output is a symlink"))
     open(out_path, "w") do f
         println(f, "# MWE: $(basename(script_path)) on $label")
         println(f, "# started: $(Dates.format(now(), "yyyy-mm-dd HH:MM:SS"))")
@@ -64,7 +69,8 @@ function _run_mwe_safe(script_path, run_dir)
         if project_dir != run_dir && isfile(run_dir_project) && contains(read(run_dir_project, String), r"^name\s*="m)
             println(f, "==> Pkg.develop(path=\"$run_dir\")")
             flush(f)
-            dev_cmd = setenv(`julia --project=$project_dir -e "using Pkg; Pkg.develop(path=\"$run_dir\")"`; dir=run_dir)
+            dev_program = "using Pkg; Pkg.develop(path=" * repr(run_dir) * ")"
+            dev_cmd = setenv(`julia --project=$project_dir -e $dev_program`; dir=run_dir)
             dev_proc = run(pipeline(dev_cmd; stdout=f, stderr=f); wait=false)
             wait(dev_proc)
             flush(f)
@@ -101,10 +107,30 @@ function _run_mwe_safe(script_path, run_dir)
     end
 end
 
+# Execution serializes shared setup/env/output resources across scripts. The
+# submission lock only guards cache observation/invalidation and never waits on work.
+const _mwe_execution_lock = ReentrantLock()
+const _mwe_submission_lock = ReentrantLock()
+
+# A missing checkout baseline must not prevent reviewing other proposals.
+# Keep the low-level Git helper strict; only presentation turns an expected
+# Git failure into a visible, periodically retried status.
+function _fetch_diff_for_display(worktree_path)
+    try
+        _fetch_worktree_diff(worktree_path)
+    catch err
+        err isa ProcessFailedException || rethrow()
+        @debug "Proposal Git comparison unavailable" worktree_path exception=(err, catch_backtrace())
+        "(diff unavailable: no usable Git comparison for this checkout)"
+    end
+end
+
 @dynamicstruct struct AsyncIssueData
     discussion(issue_url) = _fetch_issue_discussion(issue_url)
-    diff(worktree_path) = _fetch_worktree_diff(worktree_path)
-    mwe(script_path, run_dir) = _run_mwe_safe(script_path, run_dir)
+    diff(worktree_path) = _fetch_diff_for_display(worktree_path)
+    mwe(script_path, run_dir, label) = lock(_mwe_execution_lock) do
+        _run_mwe_safe(script_path, run_dir, label)
+    end
 end
 _async_issues = AsyncIssueData()
 
@@ -120,7 +146,7 @@ _qc_status(_) = ""
 
 _issue_discussion(issue_url) = fetchindex(_skip_pending, _async_issues.discussion, issue_url)
 _worktree_diff(worktree_path) = fetchindex(_skip_pending, _async_issues.diff, worktree_path)
-_mwe_result(script_path, run_dir) = fetchindex(_skip_pending, _async_issues.mwe, script_path, run_dir)
+include("mwe_helpers.jl")
 
 # Tiny 404 widget used by every route that takes a `slug`.
 not_found_node(slug) = h.p("Not found: $slug")
@@ -155,14 +181,4 @@ function _mwe_done_label(label, result, out_path)
     ts = _mwe_finished_ts(out_path)
     ts_label = isempty(ts) ? "" : " ($ts)"
     (; pass, text="$label — $verdict$ts_label")
-end
-
-# Both `main` (when discoverable) and `worktree` dirs in run order, with empty
-# / nothing entries dropped — every MWE route iterates exactly this list.
-function _mwe_run_dirs(worktree)
-    dirs = String[]
-    main_dir = _repo_main_dir(worktree)
-    isnothing(main_dir) || push!(dirs, main_dir)
-    isempty(worktree) || push!(dirs, worktree)
-    dirs
 end

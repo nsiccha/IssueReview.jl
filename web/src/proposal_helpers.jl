@@ -186,18 +186,27 @@ function _parse_pr_val(v)
 end
 _yaml_pr(yaml) = _parse_pr_val(get(yaml, "pr", ""))
 
-# Locate `<repo>/proposals/<slug>/proposal.md` across all known repo dirs.
-function find_proposal(slug)
-    for rd in repo_dirs()
-        path = joinpath(rd, "proposals", slug, "proposal.md")
-        isfile(path) && return path
-    end
-    nothing
+# Encode both repository location and slug as a CSS/URL-safe identity. The
+# repository is relative to the configured issues root, so moving that root
+# does not break links, including the legacy flat layout.
+function proposal_key(path)
+    repo = relpath(dirname(dirname(dirname(path))), config_dir())
+    "p-" * bytes2hex(codeunits(repo)) * "-" * bytes2hex(codeunits(basename(dirname(path))))
 end
 
-# Locate + parse in one step. Returns `nothing` when the slug doesn't resolve.
-function load_proposal(slug)
-    path = find_proposal(slug)
+function find_proposal(key)
+    # Explicit links also reach triage proposals hidden from the list page.
+    files = _proposal_paths(; include_meta=true)
+    exact = filter(path -> proposal_key(path) == key, files)
+    length(exact) == 1 && return only(exact)
+    # Old bookmarks still work when their slug is unambiguous. Never choose
+    # the first repository for an ambiguous legacy link or mutation.
+    legacy = filter(path -> basename(dirname(path)) == key, files)
+    length(legacy) == 1 ? only(legacy) : nothing
+end
+
+function load_proposal(key)
+    path = find_proposal(key)
     isnothing(path) ? nothing : parse_proposal(path)
 end
 
