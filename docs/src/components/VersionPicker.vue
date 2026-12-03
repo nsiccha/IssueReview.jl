@@ -3,8 +3,7 @@
 <script setup lang="ts">
 import { ref, onMounted, computed} from 'vue'
 import { useData } from 'vitepress'
-import VPNavBarMenuGroup from 'vitepress/dist/client/theme-default/components/VPNavBarMenuGroup.vue'
-import VPNavScreenMenuGroup from 'vitepress/dist/client/theme-default/components/VPNavScreenMenuGroup.vue'
+import VPNavMenuGroup from 'vitepress/dist/client/theme-default/components/VPNavMenuGroup.vue'
 
 declare global {
   interface Window {
@@ -26,14 +25,16 @@ function absoluteUrl(relative) {
   return siteOrigin + withRoot; // don't call `joinPath` on https:// part to not remove double slashes there
 }
 
-const props = defineProps<{ screenMenu?: boolean }>();
+const props = defineProps<{ screenMenu?: boolean, menu?: boolean }>();
 const versions = ref<Array<{ text: string, link: string, class?: string }>>([]);
 const currentVersion = ref('Versions');
 const isClient = ref(false);
 const { site } = useData();
 
 const isLocalBuild = () => {
-  return typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+  // siteinfo.js describes the build; the serving hostname does not. A deployed
+  // site can be previewed on localhost, and a local build can be served on a LAN.
+  return typeof window !== 'undefined' && window.DOCUMENTER_CURRENT_VERSION === '';
 };
 
 const waitForScriptsToLoad = () => {
@@ -43,7 +44,10 @@ const waitForScriptsToLoad = () => {
       return;
     }
     const checkInterval = setInterval(() => {
-      if (window.DOC_VERSIONS && window.DOCUMENTER_CURRENT_VERSION) {
+      if (isLocalBuild()) {
+        clearInterval(checkInterval);
+        resolve(false);
+      } else if (window.DOC_VERSIONS && window.DOCUMENTER_CURRENT_VERSION) {
         clearInterval(checkInterval);
         resolve(true);
       }
@@ -59,12 +63,12 @@ const loadVersions = async () => {
   if (typeof window === 'undefined') return;
 
   try {
+    // The development server can load head scripts after this component mounts.
+    const scriptsLoaded = await waitForScriptsToLoad();
     if (isLocalBuild()) {
-      versions.value = [{ text: 'dev', link: '/' }];
+      versions.value = [{ text: 'dev', link: site.value.base }];
       currentVersion.value = 'dev';
     } else {
-      const scriptsLoaded = await waitForScriptsToLoad();
-
       if (scriptsLoaded && window.DOC_VERSIONS && window.DOCUMENTER_CURRENT_VERSION) {
         versions.value = window.DOC_VERSIONS.map(v => ({
           text: v,
@@ -101,15 +105,11 @@ onMounted(() => {
 
 <template>
   <template v-if="isClient">
-    <VPNavBarMenuGroup
-      v-if="!screenMenu && versions.length > 0"
+    <VPNavMenuGroup
+      v-if="versions.length > 0"
       :item="{ text: currentVersion, items: versionItems }"
-      class="VPVersionPicker"
-    />
-    <VPNavScreenMenuGroup
-      v-else-if="screenMenu && versions.length > 0"
-      :text="currentVersion"
-      :items="versionItems"
+      :screen="screenMenu"
+      :menu="menu"
       class="VPVersionPicker"
     />
   </template>

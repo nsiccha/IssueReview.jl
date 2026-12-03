@@ -1,8 +1,26 @@
 using Test
 using HTMX: h
+using Markdown
 include(joinpath(@__DIR__, "..", "src", "render_helpers.jl"))
 
 html(node) = sprint(show, MIME"text/html"(), node)
+
+@testset "Structured Markdown and comment links" begin
+    body = html(h.div(Markdown.parse("**bold** and `<script>&value</script>`")))
+    @test occursin("<strong>bold</strong>", body)
+    @test occursin("&lt;script&gt;&amp;value&lt;/script&gt;", body)
+    @test !occursin("&lt;strong&gt;", body)
+
+    text = "Grüße <script> https://example.org/a?x=1&y=2. Ende"
+    linked = html(_linkify(text))
+    @test occursin("Grüße &lt;script&gt;", linked)
+    @test occursin("href=\"https://example.org/a?x=1&amp;y=2\"", linked)
+    @test occursin("https://example.org/a?x=1&amp;y=2</a>. Ende", linked)
+    @test !occursin("&amp;amp;", linked)
+    @test occursin("https://example.org</a>", html(_linkify("https://example.org")))
+    @test occursin("plain &amp; text", html(_linkify("plain & text")))
+    @test html(_linkify("")) == "<span></span>"
+end
 
 @testset "Diff content and line references" begin
     diff = """
@@ -57,4 +75,73 @@ html(node) = sprint(show, MIME"text/html"(), node)
     @test count("diff-hidden-source", two) == 2
     @test !occursin("id=\"diff-file-", two)
     @test !occursin("data-source-id=", two)
+end
+
+@testset "File identities from real Git patch output" begin
+    mktempdir() do repo
+        git(args...) = read(`git -C $repo -c core.quotePath=true $args`, String)
+        git("init", "--quiet", "--initial-branch=main")
+        git("config", "core.fileMode", "true")
+        names = ["plain.jl", "src/b/file.jl", "a b/space b/file.jl", "über.jl",
+                 "tab\tfile.jl", "line\nfile.jl", "quote\"file.jl", "back\\slash.jl",
+                 "<script>&.jl", "assets b/payload.bin", "assets b/über.bin"]
+        for name in names
+            path = joinpath(repo, name)
+            mkpath(dirname(path))
+            write(path, endswith(name, ".bin") ? "old\0binary" : "old\n")
+        end
+        git("add", ".")
+        git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+            "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "Fixture")
+        patch(name) = git("diff", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", "--", name)
+        summary(name) = html(h.summary(class="diff-file-header")(name))
+        file_attribute(name) = match(r"data-file=\"[^\"]*\"", html(h.div(; data_file=name)())).match
+
+        for name in names
+            write(joinpath(repo, name), endswith(name, ".bin") ? "new\0binary" : "new\n")
+            rendered = html(render_diff_html(patch(name)))
+            @test occursin(summary(name), rendered)
+            @test occursin(file_attribute(name), rendered)
+            @test !occursin("<script>", rendered)
+            if endswith(name, ".jl")
+                @test occursin("language-julia", rendered)
+            end
+        end
+
+        # A deletion names the old path; /dev/null is not its display identity.
+        deleted = "src/b/file.jl"
+        rm(joinpath(repo, deleted))
+        rendered = html(render_diff_html(patch(deleted)))
+        @test occursin(summary(deleted), rendered)
+        @test occursin(file_attribute(deleted), rendered)
+        @test !occursin("/dev/null", rendered)
+
+        # Mode-only changes have no ---/+++ pair or hunk to disambiguate names.
+        mode_only = "a b/space b/file.jl"
+        write(joinpath(repo, mode_only), "old\n")
+        chmod(joinpath(repo, mode_only), 0o755)
+        @test !occursin("@@", patch(mode_only))
+        @test occursin(summary(mode_only), html(render_diff_html(patch(mode_only))))
+
+        # Rename headers have no a/ or b/ prefix, even if the name starts b/.
+        write(joinpath(repo, "plain.jl"), "old\n")
+        renamed = "b/new b/name ü.jl"
+        mkpath(dirname(joinpath(repo, renamed)))
+        git("mv", "plain.jl", renamed)
+        diff = git("diff", "--cached", "--find-renames", "--src-prefix=a/", "--dst-prefix=b/")
+        @test occursin("rename to ", diff)
+        @test !occursin("@@", diff)
+        rendered = html(render_diff_html(diff))
+        @test occursin(summary(renamed), rendered)
+        @test occursin(file_attribute(renamed), rendered)
+
+        # A filename can itself start with an extended-header label.
+        renamed_again = "copy to next.jl"
+        git("mv", renamed, renamed_again)
+        diff = git("diff", "--cached", "--find-renames", "--src-prefix=a/", "--dst-prefix=b/")
+        @test occursin("rename to copy to next.jl", diff)
+        rendered = html(render_diff_html(diff))
+        @test occursin(summary(renamed_again), rendered)
+        @test occursin(file_attribute(renamed_again), rendered)
+    end
 end
